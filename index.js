@@ -11,6 +11,8 @@ import {
     getRequestHeaders,
 } from '../../../../script.js';
 
+import { DOMPurify, showdown } from '../../../../lib.js';
+
 import {
     extension_settings,
     getContext,
@@ -18,6 +20,28 @@ import {
 
 const MODULE_NAME = 'st_meddler';
 const DEBUG_PREFIX = '[ST-Meddler]';
+
+const commentaryMarkdown = new showdown.Converter({
+    simpleLineBreaks: true,
+    strikethrough: true,
+    tables: true,
+});
+const inlineMarkdownTags = ['a', 'code', 'del', 'em', 'strong'];
+const commentaryMarkdownTags = [
+    ...inlineMarkdownTags, 'blockquote', 'br', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'hr', 'li', 'ol', 'p', 'pre', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'ul',
+];
+
+/** Render model text with a smaller set of elements for the one-line ticker. */
+function formatCommentary(text, inline = false) {
+    const html = commentaryMarkdown.makeHtml(text);
+    return DOMPurify.sanitize(inline ? html.replace(/<br\s*\/?>/gi, ' ') : html, {
+        ALLOWED_TAGS: inline ? inlineMarkdownTags : commentaryMarkdownTags,
+        ALLOWED_ATTR: ['href', 'title', 'start'],
+        ALLOW_DATA_ATTR: false,
+        ALLOW_ARIA_ATTR: false,
+    });
+}
 
 const defaultSettings = {
     enabled: true,
@@ -233,9 +257,13 @@ function rerenderHistoryPanel() {
         for (const m of items) {
             const item = document.createElement('div');
             item.className = m.role === 'user' ? 'meddler-history-item user-msg' : 'meddler-history-item';
-            const p = document.createElement('p');
-            p.textContent = m.content;
-            item.appendChild(p);
+            if (m.role === 'assistant') {
+                item.innerHTML = formatCommentary(m.content);
+            } else {
+                const p = document.createElement('p');
+                p.textContent = m.content;
+                item.appendChild(p);
+            }
             h.appendChild(item);
         }
     });
@@ -705,7 +733,7 @@ function createWidget() {
         </div>
         <div class="meddler-speech-bubble">
             <div class="meddler-speech-content">
-                <p class="meddler-text">Нажми на меня~</p>
+                <div class="meddler-text">Нажми на меня~</div>
             </div>
             <div class="meddler-speech-tail"></div>
             <div class="meddler-bubble-actions">
@@ -1180,7 +1208,7 @@ function applyPendingBarText(textEl) {
     const text = meddler.pendingBarText;
     if (text == null) return;
     meddler.pendingBarText = null;
-    textEl.textContent = text;
+    textEl.innerHTML = formatCommentary(text, true);
     applyBarTickerAnimation();
     if (text !== meddler.lastBarMessage) {
         meddler.lastBarMessage = text;
@@ -1188,7 +1216,7 @@ function applyPendingBarText(textEl) {
         if (h) {
             const item = document.createElement('div');
             item.className = 'meddler-history-item new';
-            item.innerHTML = `<p>${text}</p>`;
+            item.innerHTML = formatCommentary(text);
             h.insertBefore(item, h.firstChild);
             const items = h.querySelectorAll('.meddler-history-item');
             if (items.length > 10) items[items.length - 1].remove();
@@ -1219,7 +1247,7 @@ function updateBarCommentaryText(text) {
         }
     } else {
         meddler.pendingBarText = null;
-        textEl.textContent = text;
+        textEl.innerHTML = formatCommentary(text, true);
         if (!bar.classList.contains('is-typing')) applyBarTickerAnimation();
         if (text !== meddler.lastBarMessage) {
             meddler.lastBarMessage = text;
@@ -1227,7 +1255,7 @@ function updateBarCommentaryText(text) {
             if (h) {
                 const item = document.createElement('div');
                 item.className = 'meddler-history-item new';
-                item.innerHTML = `<p>${text}</p>`;
+                item.innerHTML = formatCommentary(text);
                 h.insertBefore(item, h.firstChild);
                 const items = h.querySelectorAll('.meddler-history-item');
                 if (items.length > 10) items[items.length - 1].remove();
@@ -1273,13 +1301,13 @@ function updateCommentaryText(text) {
     const widget = meddler.widget;
     if (widget) {
         const speechText = widget.querySelector('.meddler-speech-bubble .meddler-text');
-        if (speechText) speechText.textContent = text;
+        if (speechText) speechText.innerHTML = formatCommentary(text);
 
         const h = widget.querySelector('.meddler-history');
         if (h) {
             const item = document.createElement('div');
             item.className = 'meddler-history-item new';
-            item.innerHTML = `<p>${text}</p>`;
+            item.innerHTML = formatCommentary(text);
             h.insertBefore(item, h.firstChild);
             const items = h.querySelectorAll('.meddler-history-item');
             if (items.length > 10) items[items.length - 1].remove();
@@ -1539,14 +1567,12 @@ function cleanCommentaryResponse(raw) {
 
     const lines = cleaned.split('\n').filter(line => {
         const t = line.trim();
-        if (!t) return false;
         if (/^(\[)?[A-Za-zА-Яа-я\s]{1,30}(\])?\s*:\s*.+/.test(t)) return false;
         if (meddler.recentChatNames?.some(n => t.toLowerCase().startsWith(n.toLowerCase() + ':'))) return false;
-        if (/^[-=_*]{3,}$/.test(t)) return false;
         return true;
     });
 
-    cleaned = lines.join(' ').trim();
+    cleaned = lines.join('\n').trim();
     return cleaned.length >= 2 ? cleaned : null;
 }
 
@@ -1757,13 +1783,13 @@ function setSpeechTextOnly(text) {
     const widget = meddler.widget;
     if (widget) {
         const speechText = widget.querySelector('.meddler-speech-bubble .meddler-text');
-        if (speechText) speechText.textContent = text;
+        if (speechText) speechText.innerHTML = formatCommentary(text);
     }
     /** @type {HTMLElement|null} */
     const bar = meddler.bar;
     if (bar) {
         const textEl = bar.querySelector('.meddler-bar-text');
-        if (textEl) textEl.textContent = text;
+        if (textEl) textEl.innerHTML = formatCommentary(text, true);
         meddler.lastBarMessage = text;
     }
 }
