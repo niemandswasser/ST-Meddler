@@ -220,6 +220,21 @@
     word-wrap: break-word;
 }
 
+.meddler-text > :first-child,
+.meddler-history-item > :first-child {
+    margin-top: 0;
+}
+
+.meddler-text > :last-child,
+.meddler-history-item > :last-child {
+    margin-bottom: 0;
+}
+
+.meddler-text pre,
+.meddler-history-item pre {
+    overflow-x: auto;
+}
+
 /* Bubble action buttons (regen + close) */
 .meddler-bubble-actions {
     position: absolute;
@@ -518,6 +533,10 @@
     border-radius: 6px;
     padding: 8px 10px;
     transition: all 0.25s ease;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--kb-text);
+    word-wrap: break-word;
 }
 
 .meddler-history-item.new {
@@ -530,12 +549,8 @@
     to   { opacity: 1; transform: translateX(0); }
 }
 
-.meddler-history-item p {
+.meddler-history-item.user-msg p {
     margin: 0;
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: var(--kb-text);
-    word-wrap: break-word;
     white-space: pre-wrap;
 }
 
